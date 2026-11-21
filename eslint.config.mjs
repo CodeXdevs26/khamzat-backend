@@ -4,6 +4,7 @@ import tsparser from "@typescript-eslint/parser";
 import prettierConfig from "eslint-config-prettier";
 import prettierPlugin from "eslint-plugin-prettier";
 import importPlugin from "eslint-plugin-import";
+const require = createRequire(import.meta.url);
 
 export default [
   {
