@@ -189,12 +189,12 @@ const assertNoDuplicate = async (
     where: {
       targetLanguageId_normalizedText: { targetLanguageId, normalizedText },
     },
-    select: { id: true },
+    select: { id: true, text: true },
   });
   if (existing && existing.id !== exceptId)
     throw new ApiError(
       409,
-      `This word already exists (id: ${existing.id})`,
+      `The word "${existing.text}" already exists for this language`,
       "",
       "WORD_EXISTS"
     );

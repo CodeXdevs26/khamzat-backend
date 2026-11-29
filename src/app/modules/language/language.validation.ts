@@ -3,8 +3,8 @@ import { z } from "zod";
 const codeZod = z
   .string()
   .trim()
-  .regex(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/, "Invalid language code")
-  .transform(value => value.toLowerCase());
+  .toLowerCase()
+  .regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/, "Invalid language code");
 
 const boolZod = z.preprocess(
   value => (value === "true" ? true : value === "false" ? false : value),
