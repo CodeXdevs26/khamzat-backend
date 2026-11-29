@@ -33,13 +33,12 @@ export const toProgress = (translated: number, total: number): TProgress => ({
   percent: total === 0 ? 100 : Math.floor((translated / total) * 100),
 });
 
-// English-base courses are complete when the English source is filled in;
-// every other base language needs a non-empty translation.
+// An English base is the source content itself, so it never needs translating
+// and always counts as complete; every other base language needs a non-empty
+// translation.
 export const isItemTranslated = (
   baseLanguageCode: string,
-  english: string,
+  _english: string,
   translation: string | undefined
 ) =>
-  baseLanguageCode === "en"
-    ? english.trim() !== ""
-    : (translation ?? "").trim() !== "";
+  baseLanguageCode === "en" ? true : (translation ?? "").trim() !== "";

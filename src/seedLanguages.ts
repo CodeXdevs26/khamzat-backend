@@ -9,6 +9,7 @@
 import { CourseStatus, TextDirection } from "@prisma/client";
 import prisma from "./app/utils/prisma";
 import { BACKEND_UI_STRINGS } from "./app/utils/uiText";
+import { APP_UI_STRINGS } from "./app/utils/appUiStrings";
 
 const languages = [
   {
@@ -43,6 +44,14 @@ const languages = [
     isTarget: false,
     isBase: true,
   },
+  {
+    id: "a0000001-0000-4000-8000-000000000005",
+    code: "kbd",
+    nameEnglish: "Circassian",
+    nativeName: "Адыгэбзэ",
+    isTarget: true,
+    isBase: false,
+  },
 ];
 
 const courses = [
@@ -69,6 +78,14 @@ const courses = [
     title: "Чеченский",
     status: CourseStatus.DRAFT,
     sortIndex: 3,
+  },
+  {
+    id: "c0000001-0000-4000-8000-000000000004",
+    target: "kbd",
+    base: "en",
+    title: "Circassian",
+    status: CourseStatus.DRAFT,
+    sortIndex: 4,
   },
 ];
 
@@ -106,7 +123,8 @@ const main = async () => {
     });
   }
 
-  for (const uiString of BACKEND_UI_STRINGS) {
+  const uiStrings = [...BACKEND_UI_STRINGS, ...APP_UI_STRINGS];
+  for (const uiString of uiStrings) {
     await prisma.uiString.upsert({
       where: { key: uiString.key },
       update: {},
@@ -115,7 +133,7 @@ const main = async () => {
   }
 
   console.log(
-    `Languages ready: ${languages.length}, courses ready: ${courses.length}`
+    `Languages ready: ${languages.length}, courses ready: ${courses.length}, UI strings ready: ${uiStrings.length}`
   );
 };
 

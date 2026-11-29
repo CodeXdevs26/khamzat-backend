@@ -20,6 +20,44 @@ const assertAvatarSize = (files: TQuestionFiles) => {
     throw new ApiError(400, "The speaker avatar must be 5MB or smaller");
 };
 
+// Normalises a string for whole-word matching: lower-cased, punctuation turned
+// into spaces (keeping letters/numbers of any script, e.g. Chechen), collapsed
+// and padded so a lookup can use space boundaries instead of substring.
+const normalizeForMatch = (value: string) =>
+  ` ${value
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()} `;
+
+// Does `phrase` appear in `text` as whole word(s)? "cat" matches "cat" but not
+// "category"; a multi-word phrase must appear contiguously.
+const phraseInText = (text: string, phrase: string) => {
+  const needle = normalizeForMatch(phrase).trim();
+  if (!needle) return false;
+  return normalizeForMatch(text).includes(` ${needle} `);
+};
+
+// A dialogue gap-fill is only answerable if the missing word is actually in the
+// full sentence, and the line translation must not give the answer away.
+const assertDialogueWord = (
+  fullSentence?: string | null,
+  missingWord?: string | null,
+  lineTranslation?: string | null
+) => {
+  if (!fullSentence || !missingWord) return;
+  if (!phraseInText(fullSentence, missingWord))
+    throw new ApiError(
+      400,
+      "The missing word must appear in the full sentence"
+    );
+  if (lineTranslation && phraseInText(lineTranslation, missingWord))
+    throw new ApiError(
+      400,
+      "The line translation must not contain the missing word"
+    );
+};
+
 // Uploads the question's files; on a later failure `cleanup` removes them.
 const uploadQuestionFiles = async (files: TQuestionFiles) => {
   const uploaded: { audio?: string; speakerAvatar?: string } = {};
@@ -81,6 +119,13 @@ const createQuestion = async (
       "For dialogue type, fullSentence and missingWord are required"
     );
   }
+
+  if (lesson.lessonType === "DIALOGUE")
+    assertDialogueWord(
+      payload.fullSentence,
+      payload.missingWord,
+      payload.lineTranslation
+    );
 
   const existingWithSameIndex = await prisma.question.findFirst({
     where: {
@@ -444,6 +489,26 @@ const updateQuestion = async (
     throw new ApiError(
       400,
       "For dialogue type, fullSentence and missingWord cannot be empty"
+    );
+  }
+
+  if (targetType === "DIALOGUE") {
+    const effectiveFullSentence =
+      payload.fullSentence !== undefined
+        ? payload.fullSentence
+        : question.fullSentence;
+    const effectiveMissingWord =
+      payload.missingWord !== undefined
+        ? payload.missingWord
+        : question.missingWord;
+    const effectiveLineTranslation =
+      payload.lineTranslation !== undefined
+        ? payload.lineTranslation
+        : question.lineTranslation;
+    assertDialogueWord(
+      effectiveFullSentence,
+      effectiveMissingWord,
+      effectiveLineTranslation
     );
   }
 
