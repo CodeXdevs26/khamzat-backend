@@ -53,6 +53,12 @@ export const BACKEND_UI_STRINGS: {
     group: "push",
   },
   {
+    key: "push.trialEnding.titleTomorrow",
+    english: "Your free trial ends tomorrow",
+    description: "Push title when the trial ends within one day",
+    group: "push",
+  },
+  {
     key: "push.trialEnding.body",
     english: "Your subscription starts on {date} unless you cancel.",
     description: "Push body before the trial ends. Placeholder: {date}",

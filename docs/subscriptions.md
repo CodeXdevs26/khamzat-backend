@@ -39,7 +39,7 @@ The RevenueCat **app user id is `Auth.id`**. The mobile app calls `Purchases.log
 | TRANSFER | the old user is expired; the new user is refreshed from the REST API when `REVENUECAT_API_KEY` is set |
 | TEST and others | stored only |
 
-Pushes (FCM, modelType `Subscription`, localised through the UI strings `push.subscription.*`): billing issue, expired, refunded. The trial reminder uses `push.trialEnding.*`.
+Pushes (FCM, modelType `Subscription`, localised through the UI strings `push.subscription.*`): billing issue, expired, refunded. The trial reminder uses `push.trialEnding.*` (`titleTomorrow` when one day or less is left).
 
 ## 3. REST API (sync)
 

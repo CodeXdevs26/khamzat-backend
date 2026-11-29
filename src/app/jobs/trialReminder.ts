@@ -56,14 +56,16 @@ export const runTrialReminder = async (now: Date = new Date()) =>
         const endsAt = subscription.trialEndsAt as Date;
         const languageId =
           subscription.auth.userProfile?.activeCourse?.baseLanguageId;
+        const days = Math.max(
+          1,
+          Math.ceil((endsAt.getTime() - now.getTime()) / DAY_MS)
+        );
         await sendNotification({
           receiverId: subscription.authId,
-          message: await t(languageId, "push.trialEnding.title", {
-            days: Math.max(
-              1,
-              Math.ceil((endsAt.getTime() - now.getTime()) / DAY_MS)
-            ),
-          }),
+          message:
+            days === 1
+              ? await t(languageId, "push.trialEnding.titleTomorrow")
+              : await t(languageId, "push.trialEnding.title", { days }),
           description: await t(languageId, "push.trialEnding.body", {
             date: endsAt.toISOString().slice(0, 10),
           }),
