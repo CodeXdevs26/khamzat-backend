@@ -19,11 +19,14 @@ const getAllLanguages = async (filters: {
   });
 };
 
+// Language codes are stored lower-cased so "CE" and "ce" are the same language.
+const normalizeCode = (code: string) => code.trim().toLowerCase();
+
 const createLanguage = async (payload: CreateLanguageZod, file?: TFile) => {
   const icon = file ? await uploadToS3(file) : "";
   try {
     return await prisma.language.create({
-      data: { ...payload, icon },
+      data: { ...payload, code: normalizeCode(payload.code), icon },
     });
   } catch (error) {
     if (icon) await deleteFromS3(icon);
@@ -44,7 +47,11 @@ const updateLanguage = async (
   try {
     result = await prisma.language.update({
       where: { id },
-      data: { ...payload, ...(icon ? { icon } : {}) },
+      data: {
+        ...payload,
+        ...(payload.code ? { code: normalizeCode(payload.code) } : {}),
+        ...(icon ? { icon } : {}),
+      },
     });
   } catch (error) {
     if (icon) await deleteFromS3(icon);

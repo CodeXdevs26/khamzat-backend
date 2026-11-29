@@ -29,7 +29,17 @@ export const getSettings = async (): Promise<TAppSettings> => {
 };
 
 const updateSettings = async (payload: TUpdateAppSettings) => {
-  const entries = Object.entries(payload).filter(
+  // Country codes are stored upper-cased and de-duplicated.
+  const normalized: TUpdateAppSettings = payload.freeAccessCountries
+    ? {
+        ...payload,
+        freeAccessCountries: [
+          ...new Set(payload.freeAccessCountries.map(c => c.trim().toUpperCase())),
+        ],
+      }
+    : payload;
+
+  const entries = Object.entries(normalized).filter(
     ([, value]) => value !== undefined
   );
 
