@@ -14,6 +14,7 @@ import { updateLessonZod } from "../modules/lesson/lesson.validation";
 import {
   arrayOf,
   bearer,
+  courseHeader,
   errors,
   jsonBody,
   multipartBody,
@@ -30,7 +31,7 @@ const both = "Roles: **ADMIN**, **USER**.";
 const user = "Role: **USER**.";
 
 const progressDoc = (what: string, body: string) =>
-  `${user} Send the id of the ${what} the learner just **finished**; the server saves the **next** one and its parents (rolling over into the next ${body} when needed). Returns the updated \`UserProfile\`. Sends a push when the level (or, within the same level, the chapter) changes.`;
+  `${user} Send the id of the ${what} the learner just **finished**; the server saves the **next** one and its parents (rolling over into the next ${body} when needed). Returns the updated progress (legacy profile shape plus the pointers of the resolved course and \`unlockedWords\`; send \`X-Course-Id\` to pick one). Sends a push when the level (or, within the same level, the chapter) changes. When the move passes a tower (setting \`vocabUnlockTrigger = TOWER\`) or a lesson (\`LESSON\`), its words are added to the learner's vocabulary and \`unlockedWords\` is the number added (0 otherwise); a Vocabulary push is sent when it is above 0.`;
 
 export const profilePaths: Obj = {
   "/profile": {
@@ -63,11 +64,12 @@ export const profilePaths: Obj = {
   "/profile/active-level": {
     patch: {
       tags: ["Profile"],
+      parameters: [courseHeader],
       summary: "Advance to the next level",
       security: bearer,
-      description: `${user} No body. Moves \`activeLevelId\` to the level with \`index + 1\`. Returns the updated \`UserProfile\`; sends a "Level unlocked" push.`,
+      description: `${user} No body. Moves \`activeLevelId\` to the level with \`index + 1\`. Returns the updated \`UserCourse\`; sends a "Level unlocked" push.`,
       responses: {
-        ...ok("Updated progress", ref("UserProfile")),
+        ...ok("Updated progress", ref("UserCourse")),
         ...errors("401", "403", "404"),
       },
     },
@@ -75,6 +77,7 @@ export const profilePaths: Obj = {
   "/profile/active-chapter": {
     patch: {
       tags: ["Profile"],
+      parameters: [courseHeader],
       summary: "Finish a chapter",
       security: bearer,
       description: progressDoc("chapter", "chapter or level"),
@@ -82,7 +85,7 @@ export const profilePaths: Obj = {
         chapterId: "<chapter id>",
       }),
       responses: {
-        ...ok("Updated progress", ref("UserProfile")),
+        ...ok("Updated progress", ref("UserCourse")),
         ...errors("401", "403", "404"),
       },
     },
@@ -90,12 +93,13 @@ export const profilePaths: Obj = {
   "/profile/active-lesson": {
     patch: {
       tags: ["Profile"],
+      parameters: [courseHeader],
       summary: "Finish a lesson",
       security: bearer,
       description: progressDoc("lesson", "chapter or level"),
       requestBody: jsonBody(updateLessonZod, { lessonId: "<lesson id>" }),
       responses: {
-        ...ok("Updated progress", ref("UserProfile")),
+        ...ok("Updated progress", ref("UserCourse")),
         ...errors("401", "403", "404"),
       },
     },
@@ -103,6 +107,7 @@ export const profilePaths: Obj = {
   "/profile/active-question": {
     patch: {
       tags: ["Profile"],
+      parameters: [courseHeader],
       summary: "Finish a question",
       security: bearer,
       description: progressDoc("question", "lesson, chapter or level"),
@@ -110,7 +115,7 @@ export const profilePaths: Obj = {
         questionId: "<question id>",
       }),
       responses: {
-        ...ok("Updated progress", ref("UserProfile")),
+        ...ok("Updated progress", ref("UserCourse")),
         ...errors("401", "403", "404"),
       },
     },
@@ -118,11 +123,12 @@ export const profilePaths: Obj = {
   "/profile/reset-level": {
     patch: {
       tags: ["Profile"],
+      parameters: [courseHeader],
       summary: "Reset progress to the first question",
       security: bearer,
       description: `${user} No body. Sets all four active pointers to the very first level, chapter, lesson and question. No notification is sent.`,
       responses: {
-        ...ok("Updated progress", ref("UserProfile")),
+        ...ok("Updated progress", ref("UserCourse")),
         ...errors("401", "403", "404"),
       },
     },

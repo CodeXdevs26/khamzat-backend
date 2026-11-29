@@ -15,6 +15,7 @@ const globalErrorHandler = (
   const success = false;
   let message = "Something went wrong!";
   let error = err;
+  let code: string | undefined;
   const stack = err.stack;
 
   if (err instanceof Prisma.PrismaClientValidationError) {
@@ -111,6 +112,7 @@ const globalErrorHandler = (
   } else if (err instanceof ApiError) {
     status = err.statusCode;
     message = err.message;
+    code = err.code;
   } else if (err.name === "JsonWebTokenError") {
     status = 401;
     message = err?.message;
@@ -119,6 +121,7 @@ const globalErrorHandler = (
     message = err?.message;
   } else if (err.name === "MulterError") {
     status = 400;
+    if (err.code === "LIMIT_FILE_SIZE") message = "File is too large";
     if (err.code === "LIMIT_UNEXPECTED_FILE") {
       message = err?.message;
       err = [
@@ -134,6 +137,7 @@ const globalErrorHandler = (
     success,
     message,
     error,
+    code,
     stack: config.env === "development" ? stack : undefined,
   });
 };

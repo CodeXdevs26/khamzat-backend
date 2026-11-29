@@ -8,8 +8,18 @@ export type TAuthUser = {
   role: UserRole;
 };
 
+export type TCourseContext = {
+  id: string;
+  targetLanguageId: string;
+  baseLanguageId: string;
+  baseLanguageCode: string;
+  // null when an ADMIN resolves a course without being enrolled
+  userCourseId: string | null;
+};
+
 export type TRequest = Request & {
   user?: TAuthUser;
+  course?: TCourseContext;
   file?: TFile;
   files?: TFile[] | Record<string, TFile[]>;
 };

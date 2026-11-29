@@ -5,6 +5,7 @@ import {
   changePasswordZod,
   loginZodSchema,
   resetPasswordZod,
+  updateTesterZod,
   userSignUpZod,
 } from "./auth.validation";
 import { authController } from "./auth.controller";
@@ -43,6 +44,13 @@ router.patch(
   authorize(UserRole.ADMIN),
   validate(changeAccountStatusZod),
   authController.changeAccountStatus
+);
+
+router.patch(
+  "/:userId/tester",
+  authorize(UserRole.ADMIN),
+  validate(updateTesterZod),
+  authController.updateTester
 );
 
 router.post(

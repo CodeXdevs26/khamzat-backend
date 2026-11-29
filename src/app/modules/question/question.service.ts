@@ -1,15 +1,55 @@
+import { Prisma, TranslationEntity } from "@prisma/client";
+import { attachLocalized, purgeTranslations } from "../../utils/translatable";
 import ApiError from "../../classes/ApiError";
 import { TFile } from "../../interface/file.interface";
-import { TAuthUser } from "../../interface/global.interface";
+import { TAuthUser, TCourseContext } from "../../interface/global.interface";
 import {
   calculatePagination,
   TPaginationOptions,
 } from "../../utils/paginationCalculation";
 import prisma from "../../utils/prisma";
-import { deleteFromS3, uploadToS3 } from "../../utils/awss3";
+import { assertLevelAccess, hasAccess } from "../../utils/entitlement";
+import { getSettings } from "../appSetting/appSetting.service";
+import { deleteFromS3, MAX_IMAGE_SIZE, uploadToS3 } from "../../utils/awss3";
 import { CreateQuestionZod, UpdateQuestionZod } from "./question.validation";
 
-const createQuestion = async (payload: CreateQuestionZod, file?: TFile) => {
+type TQuestionFiles = { audio?: TFile; speakerAvatar?: TFile };
+
+const assertAvatarSize = (files: TQuestionFiles) => {
+  if (files.speakerAvatar && files.speakerAvatar.size > MAX_IMAGE_SIZE)
+    throw new ApiError(400, "The speaker avatar must be 5MB or smaller");
+};
+
+// Uploads the question's files; on a later failure `cleanup` removes them.
+const uploadQuestionFiles = async (files: TQuestionFiles) => {
+  const uploaded: { audio?: string; speakerAvatar?: string } = {};
+  try {
+    if (files.audio) uploaded.audio = await uploadToS3(files.audio);
+    if (files.speakerAvatar)
+      uploaded.speakerAvatar = await uploadToS3(files.speakerAvatar);
+  } catch (error) {
+    await cleanupFiles(uploaded);
+    throw error;
+  }
+  return uploaded;
+};
+
+const cleanupFiles = async (urls: {
+  audio?: string;
+  speakerAvatar?: string;
+}) => {
+  await Promise.all(
+    [urls.audio, urls.speakerAvatar]
+      .filter((url): url is string => !!url)
+      .map(url => deleteFromS3(url))
+  );
+};
+
+const createQuestion = async (
+  payload: CreateQuestionZod,
+  files: TQuestionFiles = {}
+) => {
+  assertAvatarSize(files);
   const chapter = await prisma.chapter.findUnique({
     where: { id: payload.chapterId },
   });
@@ -56,25 +96,52 @@ const createQuestion = async (payload: CreateQuestionZod, file?: TFile) => {
       "Question with same index and type already exists!"
     );
 
-  const audioUrl = file ? await uploadToS3(file) : undefined;
+  const uploaded = await uploadQuestionFiles(files);
   try {
     return await prisma.question.create({
-      data: {
-        ...payload,
-        ...(audioUrl ? { audio: audioUrl } : {}),
-        type: lesson.lessonType,
-      },
+      data: { ...payload, ...uploaded, type: lesson.lessonType },
     });
   } catch (error) {
-    if (audioUrl) await deleteFromS3(audioUrl);
+    await cleanupFiles(uploaded);
     throw error;
   }
 };
 
 const getAllQuestions = async (
   options: TPaginationOptions,
-  filters?: { lessonId?: string }
+  filters?: { lessonId?: string; targetLanguageId?: string },
+  authUser?: TAuthUser
 ) => {
+  // paywall: learners only read questions of levels they may open
+  let premiumFilter: Prisma.QuestionWhereInput = {};
+  if (authUser?.role === "USER") {
+    if (filters?.lessonId) {
+      const lesson = await prisma.lesson.findUnique({
+        where: { id: filters.lessonId },
+        select: {
+          chapter: {
+            select: { level: { select: { index: true, isFree: true } } },
+          },
+        },
+      });
+      if (lesson) await assertLevelAccess(authUser.id, lesson.chapter.level);
+    } else {
+      const settings = await getSettings();
+      if (settings.paywallEnabled && !(await hasAccess(authUser.id))) {
+        premiumFilter = {
+          chapter: {
+            level: {
+              OR: [
+                { isFree: true },
+                { index: { lte: settings.freeLevelCount } },
+              ],
+            },
+          },
+        };
+      }
+    }
+  }
+
   const { page, take, skip, sortBy, orderBy } = calculatePagination({
     page: options.page || 1,
     limit: options.limit || 7,
@@ -82,10 +149,16 @@ const getAllQuestions = async (
     orderBy: options.orderBy,
   });
 
+  const where: Prisma.QuestionWhereInput = {
+    AND: [premiumFilter],
+    ...(filters?.lessonId ? { lessonId: filters.lessonId } : {}),
+    ...(filters?.targetLanguageId
+      ? { chapter: { level: { targetLanguageId: filters.targetLanguageId } } }
+      : {}),
+  };
+
   const questions = await prisma.question.findMany({
-    where: {
-      ...(filters?.lessonId ? { lessonId: filters.lessonId } : {}),
-    },
+    where,
     skip,
     take,
     orderBy: sortBy && orderBy ? { [sortBy]: orderBy } : { index: "asc" },
@@ -95,11 +168,7 @@ const getAllQuestions = async (
     },
   });
 
-  const total = await prisma.question.count({
-    where: {
-      ...(filters?.lessonId ? { lessonId: filters.lessonId } : {}),
-    },
-  });
+  const total = await prisma.question.count({ where });
 
   return {
     meta: {
@@ -114,22 +183,34 @@ const getAllQuestions = async (
 const getQuestionsByLesson = async (
   lessonId: string,
   authUser: TAuthUser,
-  options: TPaginationOptions
+  options: TPaginationOptions,
+  course?: TCourseContext
 ) => {
-  const lesson = await prisma.lesson.findUnique({
-    where: { id: lessonId },
+  const isUser = authUser.role === "USER";
+  if (isUser && !course)
+    throw new ApiError(404, "Course not found", "", "COURSE_NOT_FOUND");
+  const targetLanguageId = isUser
+    ? (course as TCourseContext).targetLanguageId
+    : undefined;
+
+  const lesson = await prisma.lesson.findFirst({
+    where: {
+      id: lessonId,
+      ...(targetLanguageId ? { chapter: { level: { targetLanguageId } } } : {}),
+    },
     include: {
       chapter: {
         select: {
           id: true,
           index: true,
           levelId: true,
-          level: { select: { index: true, id: true } },
+          level: { select: { index: true, id: true, isFree: true } },
         },
       },
     },
   });
   if (!lesson) throw new ApiError(404, "Lesson not found!");
+  if (isUser) await assertLevelAccess(authUser.id, lesson.chapter.level);
 
   const { page, take, skip, sortBy, orderBy } = calculatePagination({
     page: options.page || 1,
@@ -168,8 +249,8 @@ const getQuestionsByLesson = async (
     };
   }
 
-  const userProfile = await prisma.userProfile.findUnique({
-    where: { authId: authUser.id },
+  const userCourse = await prisma.userCourse.findUnique({
+    where: { id: (course as TCourseContext).userCourseId as string },
     select: {
       activeLevelId: true,
       activeChapterId: true,
@@ -188,39 +269,42 @@ const getQuestionsByLesson = async (
     firstLessonOfFirstChapter,
     orderedLessonQuestions,
   ] = await Promise.all([
-    userProfile?.activeLevelId
+    userCourse?.activeLevelId
       ? prisma.level.findUnique({
-          where: { id: userProfile.activeLevelId },
+          where: { id: userCourse.activeLevelId },
           select: { id: true, index: true },
         })
       : Promise.resolve(null),
-    userProfile?.activeChapterId
+    userCourse?.activeChapterId
       ? prisma.chapter.findUnique({
-          where: { id: userProfile.activeChapterId },
+          where: { id: userCourse.activeChapterId },
           select: { id: true, index: true, levelId: true },
         })
       : Promise.resolve(null),
-    userProfile?.activeLessonId
+    userCourse?.activeLessonId
       ? prisma.lesson.findUnique({
-          where: { id: userProfile.activeLessonId },
+          where: { id: userCourse.activeLessonId },
           select: { id: true, index: true, chapterId: true },
         })
       : Promise.resolve(null),
-    userProfile?.activeQuestionId
+    userCourse?.activeQuestionId
       ? prisma.question.findUnique({
-          where: { id: userProfile.activeQuestionId },
+          where: { id: userCourse.activeQuestionId },
           select: { id: true, index: true, lessonId: true, chapterId: true },
         })
       : Promise.resolve(null),
     prisma.level.findFirst({
+      where: { targetLanguageId },
       orderBy: { index: "asc" },
       select: { id: true },
     }),
     prisma.chapter.findFirst({
+      where: { level: { targetLanguageId } },
       orderBy: [{ level: { index: "asc" } }, { index: "asc" }],
       select: { id: true, levelId: true },
     }),
     prisma.lesson.findFirst({
+      where: { chapter: { level: { targetLanguageId } } },
       orderBy: [
         { chapter: { level: { index: "asc" } } },
         { chapter: { index: "asc" } },
@@ -242,7 +326,13 @@ const getQuestionsByLesson = async (
     orderedLessonQuestions.map((question, index) => [question.id, index])
   );
 
-  const result = questions.map((question, index) => {
+  const localizedQuestions = await attachLocalized(
+    TranslationEntity.QUESTION,
+    questions,
+    course as TCourseContext
+  );
+
+  const result = localizedQuestions.map((question, index) => {
     let isCompleted = false;
     const questionPosition = questionPositionMap.get(question.id) ?? -1;
 
@@ -287,8 +377,9 @@ const getQuestionsByLesson = async (
 const updateQuestion = async (
   questionId: string,
   payload: UpdateQuestionZod,
-  file?: TFile
+  files: TQuestionFiles = {}
 ) => {
+  assertAvatarSize(files);
   const question = await prisma.question.findUnique({
     where: { id: questionId },
   });
@@ -356,31 +447,37 @@ const updateQuestion = async (
     );
   }
 
-  const audioUrl = file ? await uploadToS3(file) : undefined;
+  const uploaded = await uploadQuestionFiles(files);
   let result;
   try {
     result = await prisma.question.update({
       where: { id: questionId },
-      data: {
-        ...payload,
-        ...(audioUrl ? { audio: audioUrl } : {}),
-        type: targetType,
-      },
+      data: { ...payload, ...uploaded, type: targetType },
     });
   } catch (error) {
-    if (audioUrl) await deleteFromS3(audioUrl);
+    await cleanupFiles(uploaded);
     throw error;
   }
 
-  if (audioUrl && question.audio) await deleteFromS3(question.audio);
+  // the replaced files are no longer referenced
+  await cleanupFiles({
+    audio: uploaded.audio ? (question.audio ?? undefined) : undefined,
+    speakerAvatar: uploaded.speakerAvatar
+      ? (question.speakerAvatar ?? undefined)
+      : undefined,
+  });
   return result;
 };
 
 const deleteQuestion = async (questionId: string) => {
-  const result = await prisma.question.delete({
-    where: { id: questionId },
+  const result = await prisma.$transaction(async tx => {
+    await purgeTranslations(tx, TranslationEntity.QUESTION, [questionId]);
+    return tx.question.delete({ where: { id: questionId } });
   });
-  if (result.audio) await deleteFromS3(result.audio);
+  await cleanupFiles({
+    audio: result.audio ?? undefined,
+    speakerAvatar: result.speakerAvatar ?? undefined,
+  });
   return result;
 };
 

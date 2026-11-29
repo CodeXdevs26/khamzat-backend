@@ -1,6 +1,7 @@
 import { log } from "console";
 import { createServer, Server } from "http";
 import app from "./app/app";
+import { startJobs } from "./app/jobs";
 import config from "./app/config";
 import { isSwaggerEnabled } from "./app/docs";
 import { getServerIp } from "./app/utils/getServerIp";
@@ -15,6 +16,7 @@ const main = () => {
     console.log(`Server running on port: ${config.port}`);
     console.log(`API base URL: ${baseUrl}/api/v1`);
     if (isSwaggerEnabled()) console.log(`Swagger docs: ${baseUrl}/api-docs`);
+    startJobs();
   });
 };
 

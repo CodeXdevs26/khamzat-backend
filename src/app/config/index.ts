@@ -34,6 +34,12 @@ export default {
     clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
     privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
   },
+  revenuecat: {
+    webhookSecret: process.env.REVENUECAT_WEBHOOK_SECRET,
+    apiKey: process.env.REVENUECAT_API_KEY,
+  },
+  defaultCourseId: process.env.DEFAULT_COURSE_ID,
+  jobsEnabled: process.env.JOBS_ENABLED !== "false",
   payment: {
     secret_key: process.env.STRIPE_SECRET_KEY,
     webhook_secret: process.env.STRIPE_WEBHOOK_SECRET,

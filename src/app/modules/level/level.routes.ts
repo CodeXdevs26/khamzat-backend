@@ -5,6 +5,7 @@ import { UserRole } from "@prisma/client";
 import validate from "../../middlewares/validate";
 import { createLevelZod, updateLevelZod } from "./level.validation";
 import { uploadImage } from "../../utils/awss3";
+import resolveCourse from "../../middlewares/resolveCourse";
 
 const router = Router();
 
@@ -19,6 +20,7 @@ router.post(
 router.get(
   "/",
   authorize(UserRole.ADMIN, UserRole.USER),
+  resolveCourse,
   levelController.getAllLevels
 );
 

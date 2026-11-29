@@ -41,6 +41,7 @@ export const sendNotification = async (payload: TNotification) => {
           notificationId: notification.id,
           modelType: payload.modelType,
           referenceId: payload.referenceId ?? "",
+          ...(payload.courseId ? { courseId: payload.courseId } : {}),
         },
       });
     } catch (error: unknown) {

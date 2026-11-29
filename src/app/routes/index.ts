@@ -11,6 +11,18 @@ import { questionRoutes } from "../modules/question/question.routes";
 import { profileRoutes } from "../modules/profile/profile.routes";
 import { mascotRoutes } from "../modules/mascot/mascot.routes";
 import { notificationRoutes } from "../modules/notification/notification.routes";
+import { appSettingRoutes } from "../modules/appSetting/appSetting.routes";
+import { languageRoutes } from "../modules/language/language.routes";
+import { courseRoutes } from "../modules/course/course.routes";
+import { userCourseRoutes } from "../modules/userCourse/userCourse.routes";
+import { translationRoutes } from "../modules/translation/translation.routes";
+import {
+  i18nRoutes,
+  uiStringRoutes,
+} from "../modules/uiString/uiString.routes";
+import { wordRoutes } from "../modules/word/word.routes";
+import { vocabularyRoutes } from "../modules/vocabulary/vocabulary.routes";
+import { subscriptionRoutes } from "../modules/subscription/subscription.routes";
 const router = Router();
 
 const routes = [
@@ -25,6 +37,16 @@ const routes = [
   { path: "/profile", route: profileRoutes },
   { path: "/mascots", route: mascotRoutes },
   { path: "/notifications", route: notificationRoutes },
+  { path: "/languages", route: languageRoutes },
+  { path: "/courses", route: courseRoutes },
+  { path: "/", route: translationRoutes },
+  { path: "/ui-strings", route: uiStringRoutes },
+  { path: "/words", route: wordRoutes },
+  { path: "/vocabulary", route: vocabularyRoutes },
+  { path: "/i18n", route: i18nRoutes },
+  { path: "/me/courses", route: userCourseRoutes },
+  { path: "/subscriptions", route: subscriptionRoutes },
+  { path: "/app-settings", route: appSettingRoutes },
   { path: "/upload-files", route: fileRoutes },
 ];
 

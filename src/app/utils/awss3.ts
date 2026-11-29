@@ -19,7 +19,7 @@ export const upload = multer({
 });
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+export const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 export const uploadImage = multer({
   storage: memoryStorage(),
@@ -27,6 +27,28 @@ export const uploadImage = multer({
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
       cb(new ApiError(400, "Only jpeg, png, and webp images are allowed"));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+const MAX_CSV_SIZE = 5 * 1024 * 1024;
+const CSV_MIME_TYPES = new Set([
+  "text/csv",
+  "application/vnd.ms-excel",
+  "application/csv",
+]);
+
+export const uploadCsv = multer({
+  storage: memoryStorage(),
+  limits: { fileSize: MAX_CSV_SIZE },
+  fileFilter: (_req, file, cb) => {
+    if (
+      !CSV_MIME_TYPES.has(file.mimetype) &&
+      !file.originalname.toLowerCase().endsWith(".csv")
+    ) {
+      cb(new ApiError(400, "Only CSV files are allowed"));
       return;
     }
     cb(null, true);
@@ -87,3 +109,30 @@ export const deleteFromS3 = async (url: string) => {
     console.log("🚀 ~ deleteFromS3 ~ error:", error);
   }
 };
+
+// Question form: an audio file and a speaker avatar in one request.
+// Audio has no size limit (as before); the avatar's 5MB limit is checked by
+// the question service because multer limits are not per field.
+export const uploadQuestionFiles = multer({
+  storage: memoryStorage(),
+  fileFilter: (_req, file, cb) => {
+    if (file.fieldname === "audio") {
+      if (!file.mimetype.startsWith("audio/")) {
+        cb(new ApiError(400, "Only audio files are allowed"));
+        return;
+      }
+    } else if (file.fieldname === "speakerAvatar") {
+      if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
+        cb(new ApiError(400, "Only jpeg, png, and webp images are allowed"));
+        return;
+      }
+    } else {
+      cb(new ApiError(400, `Unexpected file field: ${file.fieldname}`));
+      return;
+    }
+    cb(null, true);
+  },
+}).fields([
+  { name: "audio", maxCount: 1 },
+  { name: "speakerAvatar", maxCount: 1 },
+]);

@@ -1,4 +1,4 @@
-import { TRequest } from "../../interface/global.interface";
+import { TCourseContext, TRequest } from "../../interface/global.interface";
 import handleAsyncRequest from "../../utils/handleAsyncRequest";
 import { sendResponse } from "../../utils/sendResponse";
 import { profileServices } from "./profile.service";
@@ -27,7 +27,8 @@ const updateProfile = handleAsyncRequest(async (req: TRequest, res) => {
 
 const updateActiveLevel = handleAsyncRequest(async (req: TRequest, res) => {
   const result = await profileServices.updateActiveLevel(
-    req.user?.id as string
+    req.user?.id as string,
+    req.course as TCourseContext
   );
 
   sendResponse(res, {
@@ -39,6 +40,7 @@ const updateActiveLevel = handleAsyncRequest(async (req: TRequest, res) => {
 const updateActiveChapter = handleAsyncRequest(async (req: TRequest, res) => {
   const result = await profileServices.updateActiveChapter(
     req.user?.id as string,
+    req.course as TCourseContext,
     req.body.chapterId
   );
 
@@ -51,6 +53,7 @@ const updateActiveChapter = handleAsyncRequest(async (req: TRequest, res) => {
 const updateActiveLesson = handleAsyncRequest(async (req: TRequest, res) => {
   const result = await profileServices.updateActiveLesson(
     req.user?.id as string,
+    req.course as TCourseContext,
     req.body.lessonId
   );
 
@@ -63,6 +66,7 @@ const updateActiveLesson = handleAsyncRequest(async (req: TRequest, res) => {
 const updateActiveQuestion = handleAsyncRequest(async (req: TRequest, res) => {
   const result = await profileServices.updateActiveQuestion(
     req.user?.id as string,
+    req.course as TCourseContext,
     req.body.questionId
   );
 
@@ -73,7 +77,7 @@ const updateActiveQuestion = handleAsyncRequest(async (req: TRequest, res) => {
 });
 
 const resetLevel = handleAsyncRequest(async (req: TRequest, res) => {
-  const result = await profileServices.resetLevel(req.user?.id as string);
+  const result = await profileServices.resetLevel(req.course as TCourseContext);
 
   sendResponse(res, {
     message: "Level reset successfully!",

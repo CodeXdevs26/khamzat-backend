@@ -15,7 +15,13 @@ const createLevel = handleAsyncRequest(async (req: TRequest, res) => {
 });
 
 const getAllLevels = handleAsyncRequest(async (req: TRequest, res) => {
-  const result = await levelServices.getAllLevels(req.user as TAuthUser);
+  const result = await levelServices.getAllLevels(
+    req.user as TAuthUser,
+    req.course,
+    typeof req.query.targetLanguageId === "string"
+      ? req.query.targetLanguageId
+      : undefined
+  );
 
   sendResponse(res, {
     message: "All levels retrieved successfully!",

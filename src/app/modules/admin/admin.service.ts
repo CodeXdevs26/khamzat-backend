@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, SubscriptionStatus } from "@prisma/client";
 import { TFile } from "../../interface/file.interface";
 import { deleteFromS3, uploadToS3 } from "../../utils/awss3";
 import prisma from "../../utils/prisma";
@@ -50,7 +50,17 @@ const getDashboardStats = async (year?: number) => {
   const yearStart = new Date(selectedYear, 0, 1);
   const yearEnd = new Date(selectedYear + 1, 0, 1);
 
-  const [totalUsers, totalLevels, totalLessons, users] = await Promise.all([
+  const now = new Date();
+  const [
+    totalUsers,
+    totalLevels,
+    totalLessons,
+    totalCourses,
+    publishedCourses,
+    activeSubscribers,
+    trials,
+    users,
+  ] = await Promise.all([
     prisma.auth.count({
       where: {
         role: "USER",
@@ -58,6 +68,23 @@ const getDashboardStats = async (year?: number) => {
     }),
     prisma.level.count(),
     prisma.lesson.count(),
+    prisma.course.count(),
+    prisma.course.count({ where: { status: "PUBLISHED" } }),
+    prisma.subscription.count({
+      where: {
+        status: {
+          in: [
+            SubscriptionStatus.ACTIVE,
+            SubscriptionStatus.CANCELLED,
+            SubscriptionStatus.GRACE_PERIOD,
+          ],
+        },
+        expiresAt: { gt: now },
+      },
+    }),
+    prisma.subscription.count({
+      where: { status: SubscriptionStatus.TRIAL, expiresAt: { gt: now } },
+    }),
     prisma.auth.findMany({
       where: {
         role: "USER",
@@ -104,6 +131,10 @@ const getDashboardStats = async (year?: number) => {
       totalUsers,
       totalLevels,
       totalLessons,
+      totalCourses,
+      publishedCourses,
+      activeSubscribers,
+      trials,
     },
     userOverview,
   };

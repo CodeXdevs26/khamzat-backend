@@ -16,7 +16,11 @@ const createChapter = handleAsyncRequest(async (req: TRequest, res) => {
 const getAllChapters = handleAsyncRequest(async (req: TRequest, res) => {
   const result = await chapterServices.getAllChapters(
     req.user as TAuthUser,
-    req.query.levelId as string | undefined
+    req.query.levelId as string | undefined,
+    req.course,
+    typeof req.query.targetLanguageId === "string"
+      ? req.query.targetLanguageId
+      : undefined
   );
 
   sendResponse(res, {

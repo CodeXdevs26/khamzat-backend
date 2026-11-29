@@ -17,6 +17,7 @@ import {
 import {
   arrayOf,
   bearer,
+  courseHeader,
   errors,
   jsonBody,
   multipartBody,
@@ -31,7 +32,7 @@ import {
 const admin = "Role: **ADMIN**.";
 const both = "Roles: **ADMIN**, **USER**.";
 const progressNote =
-  " For a `USER` every item also has `isCompleted` and `isLocked`, worked out from the learner's active pointers (see docs/learning-content.md).";
+  " For a `USER` every item also has `isCompleted` and `isLocked`, worked out from the learner's active pointers (see docs/learning-content.md). A `USER` also gets `requiresSubscription` (paywall on and the level is not free) and `isPremiumLocked` (`requiresSubscription` and no access).";
 
 export const levelPaths: Obj = {
   "/levels": {
@@ -42,7 +43,12 @@ export const levelPaths: Obj = {
       description: `${admin} Multipart. \`name\` and \`index\` must both be unique across levels. The image is required and uploaded to S3.`,
       requestBody: multipartBody({
         payload: createLevelZod,
-        payloadExample: { name: "Beginner", index: 3 },
+        payloadExample: {
+          name: "Beginner",
+          index: 3,
+          targetLanguageId: "<target language id>",
+          isFree: false,
+        },
         files: [{ name: "image", description: "Level image", required: true }],
       }),
       responses: {
@@ -54,7 +60,11 @@ export const levelPaths: Obj = {
       tags: ["Level"],
       summary: "List all levels",
       security: bearer,
-      description: `${both} Ordered by \`index\`.${progressNote}`,
+      description: `${both} Ordered by \`index\`. A \`USER\` gets only the levels of the resolved course's target language (\`X-Course-Id\` header, else active course, else default course). An \`ADMIN\` gets all levels, or only one target language with \`?targetLanguageId=\`.${progressNote}`,
+      parameters: [
+        courseHeader,
+        queryParam("targetLanguageId", "ADMIN only: filter by target language"),
+      ],
       responses: {
         ...ok("Levels", arrayOf(ref("Level"))),
         ...errors("401", "403"),
@@ -116,7 +126,11 @@ export const chapterPaths: Obj = {
       summary: "List chapters (with their level and lessons)",
       security: bearer,
       description: `${both} Ordered by \`index\`.${progressNote} Lessons inside each chapter get the same flags.`,
-      parameters: [queryParam("levelId", "Only chapters of this level")],
+      parameters: [
+        courseHeader,
+        queryParam("levelId", "Only chapters of this level"),
+        queryParam("targetLanguageId", "ADMIN only: filter by target language"),
+      ],
       responses: {
         ...ok("Chapters", arrayOf(ref("Chapter"))),
         ...errors("401", "403"),
@@ -176,7 +190,11 @@ export const lessonPaths: Obj = {
       summary: "List lessons",
       security: bearer,
       description: `${both}${progressNote}`,
-      parameters: [queryParam("chapterId", "Only lessons of this chapter")],
+      parameters: [
+        courseHeader,
+        queryParam("chapterId", "Only lessons of this chapter"),
+        queryParam("targetLanguageId", "ADMIN only: filter by target language"),
+      ],
       responses: {
         ...ok("Lessons", arrayOf(ref("Lesson"))),
         ...errors("401", "403", "404"),
@@ -222,7 +240,7 @@ export const questionPaths: Obj = {
       tags: ["Question"],
       summary: "Create a question",
       security: bearer,
-      description: `${admin} Multipart. ${questionFieldsNote} The question \`type\` is copied from its lesson. \`audio\` is uploaded to S3.`,
+      description: `${admin} Multipart. ${questionFieldsNote} The question \`type\` is copied from its lesson. Files: \`audio\` (audio/*) and \`speakerAvatar\` (jpeg, png or webp, max 5 MB), uploaded to S3. Dialogue lines can carry \`speakerName\` and \`lineTranslation\` (English); both are trimmed. USER reads return \`speakerName\`, \`speakerAvatar\` and \`localized.lineTranslation\`.`,
       requestBody: multipartBody({
         payload: createQuestionZod,
         payloadExample: {
@@ -233,7 +251,13 @@ export const questionPaths: Obj = {
           sentenceInLearningLanguage: "Hola",
           hint: "A common greeting",
         },
-        files: [{ name: "audio", description: "Optional audio file" }],
+        files: [
+          { name: "audio", description: "Optional audio file" },
+          {
+            name: "speakerAvatar",
+            description: "Optional speaker avatar image",
+          },
+        ],
       }),
       responses: {
         ...ok("Question created", ref("Question"), "201"),
@@ -244,10 +268,12 @@ export const questionPaths: Obj = {
       tags: ["Question"],
       summary: "List questions (admin view)",
       security: bearer,
-      description: `${both} Paged, ordered by \`index\`. Includes the chapter and lesson summary.`,
+      description: `${both} Paged, ordered by \`index\`. Includes the chapter and lesson summary. For a \`USER\` with the paywall on and no access, filtering by a premium \`lessonId\` returns **402 \`SUBSCRIPTION_REQUIRED\`**, and an unfiltered list only contains questions of free levels.`,
       parameters: [
+        courseHeader,
         ...paginationParams(7),
         queryParam("lessonId", "Only questions of this lesson"),
+        queryParam("targetLanguageId", "ADMIN only: filter by target language"),
       ],
       responses: {
         ...ok("Questions", {
@@ -257,7 +283,7 @@ export const questionPaths: Obj = {
             questions: arrayOf(ref("Question")),
           },
         }),
-        ...errors("401", "403"),
+        ...errors("401", "402", "403"),
       },
     },
   },
@@ -266,8 +292,12 @@ export const questionPaths: Obj = {
       tags: ["Question"],
       summary: "List the questions of one lesson",
       security: bearer,
-      description: `${both} Paged. For a \`USER\` each question also has \`isCompleted\`.`,
-      parameters: [pathParam("lessonId", "Lesson id"), ...paginationParams(7)],
+      description: `${both} Paged. For a \`USER\` each question also has \`isCompleted\`. Returns **402 \`SUBSCRIPTION_REQUIRED\`** to a \`USER\` without access when the paywall is on and the lesson's level is not free.`,
+      parameters: [
+        courseHeader,
+        pathParam("lessonId", "Lesson id"),
+        ...paginationParams(7),
+      ],
       responses: {
         ...ok("Questions", {
           type: "object",
@@ -276,7 +306,7 @@ export const questionPaths: Obj = {
             questions: arrayOf(ref("Question")),
           },
         }),
-        ...errors("401", "403", "404"),
+        ...errors("401", "402", "403", "404"),
       },
     },
   },
@@ -285,13 +315,16 @@ export const questionPaths: Obj = {
       tags: ["Question"],
       summary: "Update a question",
       security: bearer,
-      description: `${admin} Multipart. ${questionFieldsNote} A new \`audio\` replaces (and deletes) the old S3 file.`,
+      description: `${admin} Multipart. ${questionFieldsNote} A new \`audio\` or \`speakerAvatar\` replaces (and deletes) the old S3 file. An empty \`speakerName\` or \`lineTranslation\` clears it.`,
       parameters: [pathParam("id", "Question id")],
       requestBody: multipartBody({
         payload: updateQuestionZod,
         payloadExample: { sentenceInEnglish: "Hi", hint: "Informal greeting" },
         payloadRequired: false,
-        files: [{ name: "audio", description: "New audio file" }],
+        files: [
+          { name: "audio", description: "New audio file" },
+          { name: "speakerAvatar", description: "New speaker avatar image" },
+        ],
       }),
       responses: {
         ...ok("Question updated", ref("Question")),
@@ -302,7 +335,7 @@ export const questionPaths: Obj = {
       tags: ["Question"],
       summary: "Delete a question",
       security: bearer,
-      description: `${admin} Removes its audio from S3.`,
+      description: `${admin} Removes its audio and speaker avatar from S3.`,
       parameters: [pathParam("id", "Question id")],
       responses: {
         ...ok("Question deleted", ref("Question")),

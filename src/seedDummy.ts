@@ -27,7 +27,22 @@ const DEMO_OTP = "123456";
 const img = (label: string) =>
   `https://placehold.co/400x400/png?text=${encodeURIComponent(label)}`;
 
-const seedContent = async () => {
+// Demo content belongs to the Chechen language, and learners are enrolled in
+// the published Chechen course (run `npm run seed:languages` first if missing).
+const loadChechen = async () => {
+  const language = await prisma.language.findUnique({ where: { code: "ce" } });
+  if (!language)
+    throw new Error("Language 'ce' not found. Run: npm run seed:languages");
+  const course = await prisma.course.findFirst({
+    where: { targetLanguageId: language.id, status: "PUBLISHED" },
+    orderBy: [{ sortIndex: "asc" }, { createdAt: "asc" }],
+  });
+  if (!course)
+    throw new Error("No published Chechen course. Run: npm run seed:languages");
+  return { language, course };
+};
+
+const seedContent = async (targetLanguageId: string) => {
   const levels = [
     { name: "Demo Beginner", index: 3 },
     { name: "Demo Intermediate", index: 4 },
@@ -36,12 +51,15 @@ const seedContent = async () => {
   const levelRows = [];
   for (const level of levels) {
     const existing = await prisma.level.findFirst({
-      where: { OR: [{ name: level.name }, { index: level.index }] },
+      where: {
+        targetLanguageId,
+        OR: [{ name: level.name }, { index: level.index }],
+      },
     });
     levelRows.push(
       existing ??
         (await prisma.level.create({
-          data: { ...level, image: img(level.name) },
+          data: { ...level, targetLanguageId, image: img(level.name) },
         }))
     );
   }
@@ -210,7 +228,10 @@ const seedContent = async () => {
   };
 };
 
-const seedUsers = async (content: Awaited<ReturnType<typeof seedContent>>) => {
+const seedUsers = async (
+  content: Awaited<ReturnType<typeof seedContent>>,
+  courseId: string
+) => {
   const password = await bcrypt.hash(DEMO_PASSWORD, 10);
 
   // 1) ACTIVE learner already part-way through the demo content
@@ -230,6 +251,12 @@ const seedUsers = async (content: Awaited<ReturnType<typeof seedContent>>) => {
             purpose: UserPurpose.JUST_FOR_FUN,
             referralSource: ReferralSource.INSTAGRAM,
             age: 24,
+            activeCourseId: courseId,
+          },
+        },
+        userCourses: {
+          create: {
+            courseId,
             activeLevelId: content.beginner.id,
             activeChapterId: content.greetings.id,
             activeLessonId: content.greetSentence.id,
@@ -256,8 +283,10 @@ const seedUsers = async (content: Awaited<ReturnType<typeof seedContent>>) => {
             purpose: UserPurpose.BOOST_CAREER,
             referralSource: ReferralSource.FACEBOOK,
             age: 31,
+            activeCourseId: courseId,
           },
         },
+        userCourses: { create: { courseId } },
       },
     });
   }
@@ -278,8 +307,10 @@ const seedUsers = async (content: Awaited<ReturnType<typeof seedContent>>) => {
           create: {
             purpose: UserPurpose.HIGHER_EDUCATION,
             referralSource: ReferralSource.TIKTOK,
+            activeCourseId: courseId,
           },
         },
+        userCourses: { create: { courseId } },
         otp: {
           create: {
             otp: await bcrypt.hash(DEMO_OTP, 10),
@@ -362,8 +393,9 @@ const seedMascotAndLegal = async () => {
 };
 
 const main = async () => {
-  const content = await seedContent();
-  const demoUser = await seedUsers(content);
+  const chechen = await loadChechen();
+  const content = await seedContent(chechen.language.id);
+  const demoUser = await seedUsers(content, chechen.course.id);
   await seedNotifications(demoUser.id, content);
   await seedMascotAndLegal();
 

@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+// Optional dialogue texts: trimmed; an empty string clears the value (null).
+const clearableText = z
+  .string()
+  .trim()
+  .transform(value => (value === "" ? null : value))
+  .optional();
+
 export const createQuestionZod = z
   .object({
     chapterId: z.string().uuid("Invalid chapter ID"),
@@ -10,6 +17,8 @@ export const createQuestionZod = z
     hint: z.string().optional(),
     fullSentence: z.string().optional(),
     missingWord: z.string().optional(),
+    speakerName: clearableText,
+    lineTranslation: clearableText,
   })
   .strict();
 
@@ -23,6 +32,8 @@ export const updateQuestionZod = z
     hint: z.string().optional(),
     fullSentence: z.string().optional(),
     missingWord: z.string().optional(),
+    speakerName: clearableText,
+    lineTranslation: clearableText,
   })
   .strict();
 

@@ -1,8 +1,22 @@
 import { Application } from "express";
 import swaggerUi from "swagger-ui-express";
 import config from "../config";
+import { appSettingPaths } from "./paths.appSetting";
 import { components } from "./components";
+import { subscriptionPaths } from "./paths.subscription";
+import {
+  coursePaths,
+  languagePaths,
+  myCoursePaths,
+  testerPaths,
+} from "./paths.course";
 import { Obj } from "./helpers";
+import {
+  i18nPaths,
+  translationPaths,
+  uiStringPaths,
+} from "./paths.translation";
+import { vocabularyPaths, wordPaths } from "./paths.vocabulary";
 import { adminPaths, authPaths, otpPaths } from "./paths.auth";
 import {
   chapterPaths,
@@ -35,13 +49,22 @@ const spec: Obj = {
     { name: "OTP" },
     { name: "Admin" },
     { name: "Profile" },
+    { name: "Language" },
+    { name: "Course" },
+    { name: "MyCourses" },
+    { name: "Translation" },
+    { name: "UiString" },
     { name: "Level" },
     { name: "Chapter" },
     { name: "Lesson" },
     { name: "Question" },
+    { name: "Word" },
+    { name: "Vocabulary" },
     { name: "Mascot" },
     { name: "Legal" },
     { name: "Notification" },
+    { name: "Subscription" },
+    { name: "AppSetting" },
     { name: "Upload" },
   ],
   paths: {
@@ -49,13 +72,24 @@ const spec: Obj = {
     ...otpPaths,
     ...adminPaths,
     ...profilePaths,
+    ...languagePaths,
+    ...coursePaths,
+    ...myCoursePaths,
+    ...translationPaths,
+    ...uiStringPaths,
+    ...i18nPaths,
+    ...testerPaths,
     ...levelPaths,
     ...chapterPaths,
     ...lessonPaths,
     ...questionPaths,
+    ...wordPaths,
+    ...vocabularyPaths,
     ...mascotPaths,
     ...legalPaths,
     ...notificationPaths,
+    ...subscriptionPaths,
+    ...appSettingPaths,
     ...uploadPaths,
   },
   components,

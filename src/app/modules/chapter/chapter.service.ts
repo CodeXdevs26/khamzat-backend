@@ -1,6 +1,7 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, TranslationEntity } from "@prisma/client";
+import { attachLocalized, purgeTranslations } from "../../utils/translatable";
 import ApiError from "../../classes/ApiError";
-import { TAuthUser } from "../../interface/global.interface";
+import { TAuthUser, TCourseContext } from "../../interface/global.interface";
 import prisma from "../../utils/prisma";
 import { CreateChapterZod, UpdateChapterZod } from "./chapter.validation";
 
@@ -20,9 +21,30 @@ const createChapter = async (payload: CreateChapterZod) => {
   return result;
 };
 
-const getAllChapters = async (authUser: TAuthUser, levelId?: string) => {
+const getAllChapters = async (
+  authUser: TAuthUser,
+  levelId?: string,
+  course?: TCourseContext,
+  adminTargetLanguageId?: string
+) => {
+  const isUser = authUser.role === "USER";
+  if (isUser && !course)
+    throw new ApiError(404, "Course not found", "", "COURSE_NOT_FOUND");
+  const targetLanguageId = isUser
+    ? (course as TCourseContext).targetLanguageId
+    : adminTargetLanguageId;
+
+  if (levelId && isUser) {
+    const level = await prisma.level.findFirst({
+      where: { id: levelId, targetLanguageId },
+      select: { id: true },
+    });
+    if (!level) throw new ApiError(404, "Level not found!");
+  }
+
   const andConditions: Prisma.ChapterWhereInput[] = [];
   if (levelId) andConditions.push({ levelId });
+  if (targetLanguageId) andConditions.push({ level: { targetLanguageId } });
   const whereConditions: Prisma.ChapterWhereInput =
     andConditions.length > 0 ? { AND: andConditions } : {};
 
@@ -41,8 +63,8 @@ const getAllChapters = async (authUser: TAuthUser, levelId?: string) => {
     return chapters;
   }
 
-  const userProfile = await prisma.userProfile.findUnique({
-    where: { authId: authUser.id },
+  const userCourse = await prisma.userCourse.findUnique({
+    where: { id: (course as TCourseContext).userCourseId as string },
     select: {
       activeLevelId: true,
       activeChapterId: true,
@@ -58,25 +80,26 @@ const getAllChapters = async (authUser: TAuthUser, levelId?: string) => {
     firstChapter,
     firstChapterOfActiveLevel,
   ] = await Promise.all([
-    userProfile?.activeLevelId
+    userCourse?.activeLevelId
       ? prisma.level.findUnique({
-          where: { id: userProfile.activeLevelId },
+          where: { id: userCourse.activeLevelId },
           select: { id: true, index: true },
         })
       : Promise.resolve(null),
-    userProfile?.activeChapterId
+    userCourse?.activeChapterId
       ? prisma.chapter.findUnique({
-          where: { id: userProfile.activeChapterId },
+          where: { id: userCourse.activeChapterId },
           select: { id: true, index: true, levelId: true },
         })
       : Promise.resolve(null),
-    userProfile?.activeLessonId
+    userCourse?.activeLessonId
       ? prisma.lesson.findUnique({
-          where: { id: userProfile.activeLessonId },
+          where: { id: userCourse.activeLessonId },
           select: { id: true, index: true, chapterId: true },
         })
       : Promise.resolve(null),
     prisma.level.findFirst({
+      where: { targetLanguageId },
       orderBy: { index: "asc" },
       select: { id: true, index: true },
     }),
@@ -87,19 +110,26 @@ const getAllChapters = async (authUser: TAuthUser, levelId?: string) => {
           select: { id: true },
         })
       : prisma.chapter.findFirst({
+          where: { level: { targetLanguageId } },
           orderBy: [{ level: { index: "asc" } }, { index: "asc" }],
           select: { id: true },
         }),
-    userProfile?.activeLevelId
+    userCourse?.activeLevelId
       ? prisma.chapter.findFirst({
-          where: { levelId: userProfile.activeLevelId },
+          where: { levelId: userCourse.activeLevelId },
           orderBy: { index: "asc" },
           select: { id: true },
         })
       : Promise.resolve(null),
   ]);
 
-  const result = chapters.map(chapter => {
+  const localizedChapters = await attachLocalized(
+    TranslationEntity.CHAPTER,
+    chapters,
+    course as TCourseContext
+  );
+
+  const result = localizedChapters.map(chapter => {
     let isCompleted = false;
     let isLocked = true;
 
@@ -189,10 +219,19 @@ const updateChapter = async (chapterId: string, payload: UpdateChapterZod) => {
 };
 
 const deleteChapter = async (chapterId: string) => {
-  const result = await prisma.chapter.delete({
-    where: { id: chapterId },
+  const questions = await prisma.question.findMany({
+    where: { chapterId },
+    select: { id: true },
   });
-  return result;
+  return prisma.$transaction(async tx => {
+    await purgeTranslations(tx, TranslationEntity.CHAPTER, [chapterId]);
+    await purgeTranslations(
+      tx,
+      TranslationEntity.QUESTION,
+      questions.map(q => q.id)
+    );
+    return tx.chapter.delete({ where: { id: chapterId } });
+  });
 };
 
 export const chapterServices = {

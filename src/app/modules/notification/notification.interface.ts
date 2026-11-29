@@ -6,4 +6,6 @@ export type TNotification = {
   description?: string;
   modelType: NotificationModelType;
   referenceId?: string | null;
+  // extra FCM data, e.g. the course a vocabulary push belongs to
+  courseId?: string;
 };

@@ -103,6 +103,21 @@ const changeAccountStatus = handleAsyncRequest(
   }
 );
 
+const updateTester = handleAsyncRequest(
+  async (req: TRequest, res: Response) => {
+    const result = await authServices.updateTester(
+      req.params.userId as string,
+      req.body.isTester
+    );
+    sendResponse(res, {
+      message: result.isTester
+        ? "User marked as tester!"
+        : "User removed from testers!",
+      data: result,
+    });
+  }
+);
+
 const refreshToken = handleAsyncRequest(
   async (req: TRequest, res: Response) => {
     const token = req.cookies["dendalarRefreshToken"];
@@ -132,6 +147,7 @@ export const authController = {
   changePassword,
   deleteAccount,
   changeAccountStatus,
+  updateTester,
   refreshToken,
   logout,
 };

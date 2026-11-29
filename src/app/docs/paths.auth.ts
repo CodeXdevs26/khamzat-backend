@@ -30,7 +30,7 @@ export const authPaths: Obj = {
       tags: ["Auth"],
       summary: "Sign up a learner",
       description:
-        "Creates the account in `PENDING` status and emails a 6-digit OTP (valid 2 minutes). Verify it with `POST /otps/verify` (purpose `VERIFY_ACCOUNT`) to activate the account. Only the `USER` role can sign up.",
+        "Creates the account in `PENDING` status and emails a 6-digit OTP (valid 2 minutes). Verify it with `POST /otps/verify` (purpose `VERIFY_ACCOUNT`) to activate the account. Only the `USER` role can sign up. The optional `courseId` must be a `PUBLISHED` course (`400` otherwise); the learner is enrolled and it becomes the active course. Without it, the default course is used on the first content request.",
       requestBody: jsonBody(userSignUpZod, {
         email: "learner@example.com",
         password: "Demo@1234",
@@ -39,6 +39,7 @@ export const authPaths: Obj = {
         purpose: "JUST_FOR_FUN",
         referralSource: "INSTAGRAM",
         age: 24,
+        courseId: "<published course id, optional>",
       }),
       responses: {
         ...ok("Account created, OTP sent", ref("Auth"), "201"),
@@ -262,6 +263,18 @@ export const adminPaths: Obj = {
                 totalUsers: { type: "integer" },
                 totalLevels: { type: "integer" },
                 totalLessons: { type: "integer" },
+                totalCourses: { type: "integer" },
+                publishedCourses: { type: "integer" },
+                activeSubscribers: {
+                  type: "integer",
+                  description:
+                    "ACTIVE, CANCELLED or GRACE_PERIOD subscriptions with expiresAt in the future",
+                },
+                trials: {
+                  type: "integer",
+                  description:
+                    "TRIAL subscriptions with expiresAt in the future",
+                },
               },
             },
             userOverview: arrayOf({

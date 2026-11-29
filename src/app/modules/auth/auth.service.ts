@@ -4,6 +4,8 @@ import prisma from "../../utils/prisma";
 import { sendEmail } from "../../utils/sendEmail";
 import { sendNotification } from "../../utils/sendNotification";
 import { deleteFromS3 } from "../../utils/awss3";
+import { computeHasAccess } from "../../utils/entitlement";
+import { getSettings } from "../appSetting/appSetting.service";
 import {
   TChangePasswordInput,
   TLoginInput,
@@ -21,6 +23,7 @@ import {
 } from "../../utils/paginationCalculation";
 import generateOTP from "../../utils/generateOTP";
 import {
+  CourseStatus,
   NotificationModelType,
   LoginProvider,
   OTPPurpose,
@@ -45,6 +48,15 @@ const signUp = async (payload: TSignup) => {
   }
 
   if (existingUser) throw new ApiError(400, "User already exists!");
+
+  if (payload.courseId) {
+    const course = await prisma.course.findUnique({
+      where: { id: payload.courseId },
+      select: { status: true },
+    });
+    if (!course || course.status !== CourseStatus.PUBLISHED)
+      throw new ApiError(400, "Selected course is not available!");
+  }
 
   const hashedPassword = await bcrypt.hash(payload.password, 10);
   const authData = {
@@ -89,13 +101,25 @@ const signUp = async (payload: TSignup) => {
           authId: result.id,
           purpose: payload.purpose,
           referralSource: payload.referralSource,
+          ...(payload.courseId ? { activeCourseId: payload.courseId } : {}),
         },
         update: {
           authId: result.id,
           purpose: payload.purpose,
           referralSource: payload.referralSource,
+          ...(payload.courseId ? { activeCourseId: payload.courseId } : {}),
         },
       });
+
+      if (payload.courseId) {
+        await tn.userCourse.upsert({
+          where: {
+            authId_courseId: { authId: result.id, courseId: payload.courseId },
+          },
+          create: { authId: result.id, courseId: payload.courseId },
+          update: { hiddenAt: null },
+        });
+      }
 
       const hashedOtp = await bcrypt.hash(otp.toString(), 10);
       const otpExpires = new Date(Date.now() + 2 * 60 * 1000);
@@ -274,6 +298,7 @@ const getAll = async (
       email: true,
       role: true,
       status: true,
+      isTester: true,
       createdAt: true,
       profile: {
         select: {
@@ -306,6 +331,9 @@ const getSingle = async (id: string) => {
     },
     select: {
       id: true,
+      email: true,
+      status: true,
+      isTester: true,
       createdAt: true,
       profile: {
         select: {
@@ -313,10 +341,67 @@ const getSingle = async (id: string) => {
           image: true,
         },
       },
+      userProfile: {
+        select: {
+          purpose: true,
+          referralSource: true,
+          age: true,
+          activeCourseId: true,
+        },
+      },
+      userCourses: {
+        orderBy: { lastAccessedAt: "desc" },
+        select: {
+          courseId: true,
+          lastAccessedAt: true,
+          hiddenAt: true,
+          course: {
+            select: {
+              id: true,
+              title: true,
+              status: true,
+              targetLanguage: { select: { code: true, nameEnglish: true } },
+              baseLanguage: { select: { code: true, nativeName: true } },
+            },
+          },
+          activeLevel: { select: { name: true, index: true } },
+        },
+      },
+      subscription: true,
     },
   });
 
-  return auth;
+  if (!auth) return auth;
+
+  const [wordCounts, settings] = await Promise.all([
+    prisma.userWord.groupBy({
+      by: ["courseId", "status"],
+      where: { authId: id, status: { in: ["TO_LEARN", "KNOWN"] } },
+      _count: { _all: true },
+    }),
+    getSettings(),
+  ]);
+
+  const userCourses = auth.userCourses.map(({ courseId, ...userCourse }) => {
+    const count = (status: string) =>
+      wordCounts.find(c => c.courseId === courseId && c.status === status)
+        ?._count._all ?? 0;
+    return {
+      ...userCourse,
+      vocabulary: { toLearn: count("TO_LEARN"), known: count("KNOWN") },
+    };
+  });
+
+  return {
+    ...auth,
+    userCourses,
+    subscription: auth.subscription
+      ? {
+          ...auth.subscription,
+          hasAccess: computeHasAccess(auth.subscription, settings),
+        }
+      : null,
+  };
 };
 
 const resetPassword = async (payload: TResetPasswordInput) => {
@@ -495,6 +580,18 @@ const changeAccountStatus = async (userId: string, status: UserStatus) => {
   return { message };
 };
 
+const updateTester = async (userId: string, isTester: boolean) => {
+  const auth = await prisma.auth.findUniqueOrThrow({ where: { id: userId } });
+  if (auth.role === UserRole.ADMIN)
+    throw new ApiError(400, "Admin account cannot be changed!");
+
+  return prisma.auth.update({
+    where: { id: userId },
+    data: { isTester },
+    select: { id: true, email: true, isTester: true },
+  });
+};
+
 const logout = async (userId: string) => {
   // stop pushes to this device once the user has logged out
   await prisma.auth.update({ where: { id: userId }, data: { fcmToken: null } });
@@ -539,5 +636,6 @@ export const authServices = {
   changePassword,
   deleteAccount,
   changeAccountStatus,
+  updateTester,
   logout,
 };

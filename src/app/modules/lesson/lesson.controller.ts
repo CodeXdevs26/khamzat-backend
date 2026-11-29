@@ -19,7 +19,11 @@ const getAllLessons = handleAsyncRequest(async (req: TRequest, res) => {
 
   const result = await lessonServices.getAllLessons(
     req.user as TAuthUser,
-    chapterId
+    chapterId,
+    req.course,
+    typeof req.query.targetLanguageId === "string"
+      ? req.query.targetLanguageId
+      : undefined
   );
 
   sendResponse(res, {

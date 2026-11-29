@@ -25,6 +25,7 @@ export const userSignUpZod = z.object({
     ReferralSource.OTHER,
   ]),
   age: z.coerce.number().int().min(1).max(99).optional(),
+  courseId: z.string().uuid("Invalid course ID").optional(),
 });
 
 export type TSignup = z.infer<typeof userSignUpZod>;
@@ -62,6 +63,10 @@ export const changePasswordZod = z.object({
 });
 
 export type TChangePasswordInput = z.infer<typeof changePasswordZod>;
+
+export const updateTesterZod = z.object({
+  isTester: z.boolean(),
+});
 
 export const changeAccountStatusZod = z.object({
   status: z

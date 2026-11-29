@@ -1,5 +1,5 @@
 import ApiError from "../../classes/ApiError";
-import { TAuthUser } from "../../interface/global.interface";
+import { TAuthUser, TCourseContext } from "../../interface/global.interface";
 import prisma from "../../utils/prisma";
 import { CreateLessonZod, UpdateLessonInputZod } from "./lesson.validation";
 
@@ -25,17 +25,35 @@ const createLesson = async (payload: CreateLessonZod) => {
   return result;
 };
 
-const getAllLessons = async (authUser: TAuthUser, chapterId?: string) => {
+const getAllLessons = async (
+  authUser: TAuthUser,
+  chapterId?: string,
+  course?: TCourseContext,
+  adminTargetLanguageId?: string
+) => {
+  const isUser = authUser.role === "USER";
+  if (isUser && !course)
+    throw new ApiError(404, "Course not found", "", "COURSE_NOT_FOUND");
+  const targetLanguageId = isUser
+    ? (course as TCourseContext).targetLanguageId
+    : adminTargetLanguageId;
+
   if (chapterId) {
-    const chapter = await prisma.chapter.findUnique({
-      where: { id: chapterId },
+    const chapter = await prisma.chapter.findFirst({
+      where: {
+        id: chapterId,
+        ...(isUser ? { level: { targetLanguageId } } : {}),
+      },
     });
 
     if (!chapter) throw new ApiError(404, "Invalid chapter id!");
   }
 
   const lessons = await prisma.lesson.findMany({
-    where: chapterId ? { chapterId } : undefined,
+    where: {
+      ...(chapterId ? { chapterId } : {}),
+      ...(targetLanguageId ? { chapter: { level: { targetLanguageId } } } : {}),
+    },
     orderBy: [{ chapterId: "asc" }, { index: "asc" }, { lessonType: "asc" }],
     include: {
       chapter: {
@@ -53,8 +71,8 @@ const getAllLessons = async (authUser: TAuthUser, chapterId?: string) => {
     return lessons;
   }
 
-  const userProfile = await prisma.userProfile.findUnique({
-    where: { authId: authUser.id },
+  const userCourse = await prisma.userCourse.findUnique({
+    where: { id: (course as TCourseContext).userCourseId as string },
     select: {
       activeLevelId: true,
       activeChapterId: true,
@@ -71,29 +89,31 @@ const getAllLessons = async (authUser: TAuthUser, chapterId?: string) => {
     selectedChapter,
     firstChapterOfActiveLevel,
   ] = await Promise.all([
-    userProfile?.activeLevelId
+    userCourse?.activeLevelId
       ? prisma.level.findUnique({
-          where: { id: userProfile.activeLevelId },
+          where: { id: userCourse.activeLevelId },
           select: { id: true, index: true },
         })
       : Promise.resolve(null),
-    userProfile?.activeChapterId
+    userCourse?.activeChapterId
       ? prisma.chapter.findUnique({
-          where: { id: userProfile.activeChapterId },
+          where: { id: userCourse.activeChapterId },
           select: { id: true, index: true, levelId: true },
         })
       : Promise.resolve(null),
-    userProfile?.activeLessonId
+    userCourse?.activeLessonId
       ? prisma.lesson.findUnique({
-          where: { id: userProfile.activeLessonId },
+          where: { id: userCourse.activeLessonId },
           select: { id: true, index: true, chapterId: true },
         })
       : Promise.resolve(null),
     prisma.level.findFirst({
+      where: { targetLanguageId },
       orderBy: { index: "asc" },
       select: { id: true },
     }),
     prisma.chapter.findFirst({
+      where: { level: { targetLanguageId } },
       orderBy: [{ level: { index: "asc" } }, { index: "asc" }],
       select: { id: true, index: true, levelId: true },
     }),
@@ -108,9 +128,9 @@ const getAllLessons = async (authUser: TAuthUser, chapterId?: string) => {
           },
         })
       : Promise.resolve(null),
-    userProfile?.activeLevelId
+    userCourse?.activeLevelId
       ? prisma.chapter.findFirst({
-          where: { levelId: userProfile.activeLevelId },
+          where: { levelId: userCourse.activeLevelId },
           orderBy: { index: "asc" },
           select: { id: true, index: true, levelId: true },
         })

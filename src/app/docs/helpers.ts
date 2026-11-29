@@ -114,14 +114,41 @@ const errorResponse = (description: string): Obj => ({
   content: { "application/json": { schema: ref("Error") } },
 });
 
-export const errors = (...codes: ("400" | "401" | "403" | "404")[]): Obj => {
+export const errors = (
+  ...codes: (
+    | "400"
+    | "401"
+    | "402"
+    | "403"
+    | "404"
+    | "409"
+    | "422"
+    | "502"
+    | "503"
+  )[]
+): Obj => {
   const all: Record<string, string> = {
     "400": "Bad request / business rule violated",
     "401": "Missing or invalid access token",
+    "402": "Subscription required (`code: SUBSCRIPTION_REQUIRED`)",
+    "502": "Upstream provider error (see `code`)",
+    "503": "Feature not configured (see `code`)",
     "403": "Role not allowed",
     "404": "Not found",
+    "409": "Conflict with existing data",
+    "422": "Validation failed or the action is not allowed yet (see `code`)",
   };
   return Object.fromEntries(codes.map(c => [c, errorResponse(all[c]!)]));
+};
+
+// Sent by the mobile app on course-scoped requests (content and progress).
+export const courseHeader: Obj = {
+  name: "X-Course-Id",
+  in: "header",
+  required: false,
+  description:
+    "Course to use. Defaults to the learner's active course, then the default course. `404 COURSE_NOT_FOUND` when unknown or a draft (non-testers); `403 NOT_ENROLLED` when not enrolled.",
+  schema: { type: "string", format: "uuid" },
 };
 
 export const pathParam = (name: string, description: string): Obj => ({
